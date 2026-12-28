@@ -1,0 +1,1 @@
+"""Streaming Endpoint application package."""
