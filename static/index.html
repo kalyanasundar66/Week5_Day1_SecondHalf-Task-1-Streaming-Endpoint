@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FastAPI Streaming Demo</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #111827; color: #e5e7eb; }
+    main { width: min(760px, calc(100% - 40px)); padding: 28px; border: 1px solid #374151; border-radius: 16px; background: #1f2937; box-shadow: 0 18px 50px #0005; }
+    h1 { margin-top: 0; font-size: 1.55rem; }
+    p { color: #9ca3af; line-height: 1.6; }
+    button { border: 0; border-radius: 8px; padding: 11px 17px; color: white; background: #2563eb; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #status { margin-left: 10px; color: #93c5fd; font-size: .9rem; }
+    #output { margin-top: 22px; min-height: 150px; padding: 18px; border-radius: 10px; background: #111827; border: 1px solid #374151; white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>FastAPI Streaming Endpoint</h1>
+    <p>Click the button to call <code>POST /chat/stream</code>. The text below is rendered as each Server-Sent Event arrives.</p>
+    <button id="startButton">Start streaming</button><span id="status" role="status">Ready</span>
+    <div id="output" aria-live="polite"></div>
+  </main>
+  <script>
+    const button = document.getElementById('startButton');
+    const output = document.getElementById('output');
+    const status = document.getElementById('status');
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      output.textContent = '';
+      status.textContent = 'Connecting...';
+
+      try {
+        const response = await fetch('/chat/stream', {
+          method: 'POST',
+          headers: { 'Accept': 'text/event-stream' }
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.body) throw new Error('This browser does not support response streaming.');
+
+        status.textContent = 'Streaming...';
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let finished = false;
+
+        while (!finished) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const events = buffer.split(/\r?\n\r?\n/);
+          buffer = events.pop() || '';
+
+          for (const event of events) {
+            const dataLine = event.split(/\r?\n/).find(line => line.startsWith('data:'));
+            if (!dataLine) continue;
+            const payload = dataLine.slice(5).trimStart();
+            if (payload === '[DONE]') {
+              finished = true;
+              break;
+            }
+            try {
+              output.textContent += JSON.parse(payload);
+            } catch {
+              output.textContent += payload;
+            }
+          }
+        }
+
+        decoder.decode();
+        status.textContent = 'Completed';
+      } catch (error) {
+        status.textContent = 'Error';
+        output.textContent += `\n\nError: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
