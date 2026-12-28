@@ -2,11 +2,11 @@
 
 ## Project Overview
 
-This project demonstrates a real-time streaming endpoint using **FastAPI**, **StreamingResponse**, and **Server-Sent Events (SSE)**.
+This project demonstrates real-time text streaming using **FastAPI**, **StreamingResponse**, and **Server-Sent Events (SSE)**.
 
-The application creates a `POST /chat/stream` endpoint that sends text progressively, one chunk at a time, instead of waiting for the complete response.
+The application implements a `POST /chat/stream` endpoint that sends text progressively, one chunk at a time, rather than waiting for the entire response to finish.
 
-A minimal HTML interface uses JavaScript `fetch()` and a stream reader to display incoming text gradually in the browser.
+A minimal HTML interface uses JavaScript `fetch()` and a stream reader to receive and display incoming text gradually in the browser.
 
 ## Project Structure
 
@@ -26,7 +26,8 @@ Streaming Endpoint/
 │   └── test_main.py
 │
 ├── screenshots/
-│   └── streaming_browser_demo.png
+│   ├── streaming_browser_demo.png
+│   └── streaming_browser_demo 1.png
 │
 ├── .env.example
 ├── .gitignore
@@ -42,10 +43,12 @@ Streaming Endpoint/
 - Server-Sent Events (SSE)
 - StreamingResponse
 - Async Generators
-- HTML
-- JavaScript Fetch API
+- HTML5
+- JavaScript
+- Fetch API
 - ReadableStream
 - Pytest
+- HTTPX
 
 ## Requirements
 
@@ -64,7 +67,7 @@ Create a virtual environment:
 py -m venv .venv
 ```
 
-Activate the environment:
+Activate the virtual environment:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -99,7 +102,7 @@ Run the following command from the project root:
 python -m uvicorn app.main:app --reload
 ```
 
-The application runs at:
+Application URL:
 
 http://127.0.0.1:8000/
 
@@ -111,7 +114,7 @@ http://127.0.0.1:8000/docs
 
 ### POST /chat/stream
 
-Returns a streaming response using Server-Sent Events.
+The endpoint returns a streaming response using FastAPI's `StreamingResponse`.
 
 **Response media type:**
 
@@ -119,7 +122,15 @@ Returns a streaming response using Server-Sent Events.
 text/event-stream
 ```
 
-Each chunk is returned in SSE format:
+**HTTP method:** POST
+
+**Endpoint:**
+
+```text
+http://127.0.0.1:8000/chat/stream
+```
+
+Each response chunk follows the Server-Sent Events format:
 
 ```text
 data: "Hello! "
@@ -128,72 +139,103 @@ data: "This "
 
 data: "response "
 
+data: "is "
+
 data: [DONE]
 ```
 
-Every event ends with a blank line, as required by the SSE format.
+Each event is terminated by a blank line (`\n\n`).
 
 ## 5. Streaming Implementation
 
-The application uses FastAPI's `StreamingResponse` to return an asynchronous generator.
+The application uses FastAPI's `StreamingResponse` with an asynchronous generator.
 
-The `generate_chunks()` function:
+The `generate_chunks()` function performs the following operations:
 
 1. Divides the demonstration message into individual words.
-2. Checks whether the client is disconnected.
+2. Checks whether the client has disconnected.
 3. Generates an individual SSE event for each word.
 4. Yields each chunk progressively.
-5. Sends the final `[DONE]` event after successful completion.
-6. Handles cancellation when the client disconnects.
+5. Waits briefly between chunks to demonstrate gradual streaming.
+6. Sends the final `[DONE]` event after successful completion.
+7. Handles cancellation when the client disconnects.
 
-The response also includes headers to discourage intermediary buffering.
+The response includes the following headers:
+
+- `Cache-Control: no-cache`
+- `Connection: keep-alive`
+- `X-Accel-Buffering: no`
+
+These headers help prevent unnecessary buffering by intermediaries.
 
 ## 6. Test Using curl
 
 Keep the FastAPI server running.
 
-Open another terminal and execute:
+Open another VS Code terminal and execute:
 
 ```powershell
 curl.exe -N -X POST http://127.0.0.1:8000/chat/stream -H "Accept: text/event-stream"
 ```
 
-The `-N` option disables curl output buffering.
+The `-N` option disables curl output buffering so incoming chunks appear progressively.
 
-**Expected behaviour:**
-
-The response appears progressively, with individual SSE data events, followed by:
+### Expected Output
 
 ```text
+data: "Hello! "
+
+data: "This "
+
+data: "response "
+
+data: "is "
+
+data: "being "
+
+data: "sent "
+
+data: "from "
+
+data: "FastAPI "
+
+...
+
 data: [DONE]
 ```
 
-**Test Result:** Successfully verified. Individual chunks and the final completion event were received.
+**Test Result:** Successfully verified.
+
+The curl output confirmed that individual chunks were received progressively and the final `[DONE]` event was delivered.
 
 ## 7. Browser Streaming Demonstration
 
-Open the application:
+Open the browser:
 
 http://127.0.0.1:8000/
 
 Click the **Start streaming** button.
 
-The browser uses:
+The browser interface uses:
 
 - JavaScript `fetch()` to send a POST request.
 - `response.body.getReader()` to read incoming stream chunks.
-- `TextDecoder` to decode the received bytes.
+- `TextDecoder` to decode incoming bytes.
 - SSE event parsing to identify individual data events.
-- DOM updates to display text progressively.
+- DOM updates to display incoming text progressively.
 - `[DONE]` detection to identify successful completion.
 
 ### Browser Screenshot
 
-![Streaming Browser Demo](screenshots/streaming_browser_demo.png)
+The following screenshot demonstrates the FastAPI streaming application in the browser.
 
-The screenshot demonstrates the streaming response displayed in the browser.
+![Streaming Browser Demonstration](screenshots/streaming_browser_demo.png)
+
+**Screenshot file:** `screenshots/streaming_browser_demo.png`
 
 ## 8. Automated Testing
+
+The project includes automated tests using Pytest and FastAPI TestClient.
 
 Run the tests:
 
@@ -209,13 +251,15 @@ python -m pytest -v
 | Home page | Checks browser demonstration page | PASSED |
 | Streaming endpoint | Checks SSE content type, chunks and DONE event | PASSED |
 
-### Test Summary
+### Test Execution Results
 
 ```text
 collected 3 items
 
 tests/test_main.py::test_health_endpoint PASSED
+
 tests/test_main.py::test_home_page PASSED
+
 tests/test_main.py::test_stream_endpoint_returns_sse_and_done PASSED
 
 ==============================
@@ -223,7 +267,16 @@ tests/test_main.py::test_stream_endpoint_returns_sse_and_done PASSED
 ==============================
 ```
 
-All three automated tests passed. The warning is a Starlette HTTPX deprecation warning and did not cause any test failures.
+**Testing Summary:**
+
+- Total tests: 3
+- Passed: 3
+- Failed: 0
+- Warnings: 1
+
+All three automated tests passed successfully.
+
+The Starlette HTTPX deprecation warning did not affect the test results.
 
 ## 9. Client Disconnect Handling
 
@@ -235,13 +288,17 @@ await request.is_disconnected()
 
 If the client disconnects, the generator stops producing additional chunks.
 
-The implementation also handles `asyncio.CancelledError` to manage streaming task cancellation cleanly.
+The implementation also handles:
 
-This prevents unnecessary processing after a client disconnects.
+```python
+asyncio.CancelledError
+```
+
+This allows the application to handle streaming task cancellation when a client disconnects.
 
 ## 10. Why Streaming Improves User Experience
 
-1. Users see the first words immediately instead of waiting for the full response.
+1. Users see the first words immediately instead of waiting for the complete response.
 2. Progressive output makes the application feel faster and more responsive.
 3. Users can read the generated content while the server continues processing.
 4. Streaming allows the client to detect completion or connection interruption as the response progresses.
@@ -250,7 +307,7 @@ This prevents unnecessary processing after a client disconnects.
 
 ### StreamingResponse
 
-FastAPI's `StreamingResponse` sends response content incrementally instead of returning the complete response at once.
+FastAPI's `StreamingResponse` sends response content incrementally rather than returning the entire response at once.
 
 ### Server-Sent Events (SSE)
 
@@ -258,39 +315,65 @@ SSE provides a standard format for sending server-to-client events using `data:`
 
 ### Async Generators
 
-The asynchronous generator produces chunks using `yield`, allowing the server to stream content progressively.
+Asynchronous generators use `async def` and `yield` to generate and deliver chunks progressively.
 
 ### Fetch API and ReadableStream
 
-JavaScript fetch and the response stream reader allow the browser to receive and display incoming data progressively.
+JavaScript `fetch()` and `ReadableStream` allow the browser to receive and display incoming response data progressively.
 
 ## 12. Limitations
 
 - This demonstration uses a fixed text response rather than a live LLM response.
 - A short delay between chunks is included to make streaming visible.
 - The browser uses fetch with a stream reader because the native EventSource API does not support POST requests.
-- Production applications should include authentication, request validation, rate limiting and appropriate error handling.
+- Production applications should include authentication, input validation, rate limiting and appropriate error handling.
 
 ## 13. GitHub Submission
 
-Repository:
+**GitHub Repository:**
 
 https://github.com/kalyanasundar66/Week5_Day1_SecondHalf-Task-1-Streaming-Endpoint
 
-Commands for committing subsequent changes:
+To commit and push subsequent changes:
 
 ```powershell
 git add .
-git commit -m "Finalize streaming endpoint documentation and demo"
+git commit -m "Finalize Task 1 Streaming Endpoint"
 git push origin main
+```
+
+Verify repository status:
+
+```powershell
+git status
+```
+
+Expected:
+
+```text
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
 ```
 
 ## 14. Final Conclusion
 
 The Streaming Endpoint project successfully demonstrates real-time text streaming using FastAPI and Server-Sent Events.
 
-The implementation includes an asynchronous generator, incremental SSE events, client disconnect handling, a final `[DONE]` event, curl testing and a browser-based streaming demonstration.
+The implementation includes:
 
-The automated test suite passed all three test cases.
+- FastAPI POST streaming endpoint.
+- StreamingResponse with SSE media type.
+- Individual SSE data chunks.
+- Asynchronous generators.
+- Final `[DONE]` event.
+- Client disconnect handling.
+- curl streaming verification.
+- Browser-based progressive text rendering.
+- Automated testing using Pytest.
+- Browser demonstration screenshot.
+
+All three automated tests passed successfully.
 
 **Task 1 — Streaming Endpoint: Implementation and testing completed.**
