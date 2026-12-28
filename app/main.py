@@ -1,3 +1,4 @@
+
 """FastAPI Server-Sent Events streaming endpoint."""
 
 import asyncio
@@ -8,14 +9,24 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+
 app = FastAPI(
     title="Streaming Endpoint",
-    description="A demonstration of Server-Sent Events (SSE) with FastAPI.",
+    description="Server-Sent Events demonstration",
     version="1.0.0",
+)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=str(STATIC_DIR)),
+    name="static"
 )
 
 DEMO_MESSAGE = (
@@ -27,45 +38,56 @@ DEMO_MESSAGE = (
 
 
 def format_sse(data: str) -> str:
-    """Format one SSE event, JSON-encoding its text payload safely."""
-    return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+    """Format a text chunk as an SSE event."""
+    return f"data: {json.dumps(data)}\n\n"
 
 
-async def generate_chunks(request: Request) -> AsyncGenerator[str, None]:
-    """Yield response text in small pieces and stop on client disconnect."""
+async def generate_chunks(
+    request: Request
+) -> AsyncGenerator[str, None]:
+
     words = DEMO_MESSAGE.split()
 
     try:
         for index, word in enumerate(words):
+
             if await request.is_disconnected():
-                logger.info("Client disconnected; stopping the stream.")
+                logger.info("Client disconnected.")
                 return
 
-            chunk = word + (" " if index < len(words) - 1 else "")
+            chunk = word + (
+                " " if index < len(words) - 1 else ""
+            )
+
             yield format_sse(chunk)
+
             await asyncio.sleep(0.25)
 
         if not await request.is_disconnected():
             yield "data: [DONE]\n\n"
 
     except asyncio.CancelledError:
-        logger.info("Streaming task was cancelled because the client disconnected.")
+        logger.info("Streaming task cancelled.")
         raise
+
     except Exception:
-        logger.exception("Unexpected error while generating the stream.")
+        logger.exception("Streaming error occurred.")
         raise
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def home() -> HTMLResponse:
-    """Return the browser streaming demonstration."""
-    html_path = Path(__file__).resolve().parent.parent / "static" / "index.html"
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+@app.get("/", response_class=HTMLResponse)
+async def home():
+
+    html_path = STATIC_DIR / "index.html"
+
+    return HTMLResponse(
+        html_path.read_text(encoding="utf-8")
+    )
 
 
 @app.post("/chat/stream")
-async def chat_stream(request: Request) -> StreamingResponse:
-    """Stream a demo assistant response using Server-Sent Events."""
+async def chat_stream(request: Request):
+
     return StreamingResponse(
         generate_chunks(request),
         media_type="text/event-stream",
@@ -78,5 +100,6 @@ async def chat_stream(request: Request) -> StreamingResponse:
 
 
 @app.get("/health")
-async def health() -> dict[str, str]:
+async def health():
+
     return {"status": "ok"}

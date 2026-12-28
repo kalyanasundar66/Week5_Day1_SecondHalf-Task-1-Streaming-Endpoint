@@ -14,6 +14,8 @@
     button:disabled { opacity: .55; cursor: wait; }
     #status { margin-left: 10px; color: #93c5fd; font-size: .9rem; }
     #output { margin-top: 22px; min-height: 150px; padding: 18px; border-radius: 10px; background: #111827; border: 1px solid #374151; white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
+    .cursor { display: inline-block; width: 8px; height: 18px; margin-left: 3px; vertical-align: -3px; background: #60a5fa; animation: blink 1s steps(2, start) infinite; }
+    @keyframes blink { to { visibility: hidden; } }
   </style>
 </head>
 <body>
@@ -52,6 +54,7 @@
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
 
+          // SSE events are separated by a blank line. Keep incomplete events in buffer.
           const events = buffer.split(/\r?\n\r?\n/);
           buffer = events.pop() || '';
 
@@ -71,7 +74,8 @@
           }
         }
 
-        decoder.decode();
+        // Flush any decoder bytes left at end-of-stream.
+        output.textContent += decoder.decode();
         status.textContent = 'Completed';
       } catch (error) {
         status.textContent = 'Error';
